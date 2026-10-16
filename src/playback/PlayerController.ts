@@ -1,3 +1,4 @@
+import {probe} from '../dev/lifecycleProbe';
 import type {Api} from '@jellyfin/sdk';
 import {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
 
@@ -392,6 +393,7 @@ export class PlayerController {
    * once `deinitialize()` is done (or failed).
    */
   destroy(): Promise<void> {
+    probe('controller destroy');
     if (this.destroying) {
       return this.destroying;
     }
@@ -401,14 +403,17 @@ export class PlayerController {
     this.stopFreezeCheck();
     // The reporter reads the position now, before the player goes away.
     const stopped = this.reporter.stop();
+    const t = Date.now();
     this.destroying = (async () => {
       if (this.initialized) {
         await this.release(stuck);
+        probe('controller released', Date.now() - t, 'ms');
       } else {
         // Still initializing: initialize() deinitializes once it resolves.
         await this.ready;
       }
       await stopped;
+      probe('controller destroy done', Date.now() - t, 'ms');
     })();
     return this.destroying;
   }
@@ -433,7 +438,27 @@ export class PlayerController {
       return;
     }
     this.initialized = true;
+    // R1-0 probe v3: audio focus events (Alexa). Freeze check off while focus is lost.
+    const p = this.player as any;
+    const sample = (label: string) =>
+      probe(label, 'time', this.read(() => this.player.currentTime), 'paused', this.read(() => this.player.paused));
+    p.addEventListener('audiofocuspaused', () => {
+      this.stopFreezeCheck();
+      sample('media audiofocuspaused');
+    });
+    p.addEventListener('playbackstarted', () => sample('media playbackstarted'));
+    p.addEventListener('audiofocusgranted', () => {
+      sample('media audiofocusgranted');
+      for (const ms of [1000, 3000, 6000]) {
+        setTimeout(() => sample(`after granted +${ms}ms`), ms);
+      }
+    });
     for (const type of MEDIA_EVENTS) {
+      if (type !== 'timeupdate' && type !== 'progress') {
+        this.player.addEventListener(type, () =>
+          probe('media', type, Math.round(this.positionMs / 1000)),
+        );
+      }
       this.player.addEventListener(type, this.handlers[type]);
     }
     this.applyRate();

@@ -20,6 +20,7 @@
     "release": "npm-run-all lint test build:app"
   },
   "dependencies": {
+    "@amazon-devices/kepler-graphics": "^2.4.0",
     "@amazon-devices/react-native-kepler": "~4.0.0",
     "@amazon-devices/react-native-localize": "~2.1.9000000000-rn-83",
     "@amazon-devices/react-native-safe-area-context": "~8.0.0",

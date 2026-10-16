@@ -1,3 +1,5 @@
+import {AppState} from 'react-native';
+import {probe} from '../dev/lifecycleProbe';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {
@@ -250,6 +252,17 @@ export const PlayerScreen = ({route, navigation}: PlayerProps) => {
   }, [api, userId, itemId, attempt, expireSession]);
 
   const goBack = useCallback(() => navigation.goBack(), [navigation]);
+  // R1-0 probe v3: leave the player on background through the normal unmount path.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      probe('player sees AppState', next);
+      if (next === 'background') {
+        probe('player leaves on background');
+        goBack();
+      }
+    });
+    return () => sub.remove();
+  }, [goBack]);
   useEffect(() => {
     if (phase.kind !== 'ready' || !api) {
       return;

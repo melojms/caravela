@@ -1,3 +1,4 @@
+import {probe} from '../dev/lifecycleProbe';
 import type {Api} from '@jellyfin/sdk';
 import type {PlaybackProgressInfo} from '@jellyfin/sdk/lib/generated-client/models/playback-progress-info';
 import {PlaybackOrder} from '@jellyfin/sdk/lib/generated-client/models/playback-order';
@@ -85,9 +86,12 @@ export function createPlaybackReporter(
 
   const send = (what: string, request: () => Promise<unknown>) => {
     const pending = (async () => {
+      probe('report send', what);
       try {
         await request();
+        probe('report ok', what);
       } catch (reason) {
+        probe('report FAIL', what, String(reason));
         warn(what, reason);
       }
     })();
