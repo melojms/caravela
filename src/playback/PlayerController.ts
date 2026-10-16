@@ -1,5 +1,6 @@
 import type {Api} from '@jellyfin/sdk';
 import {VideoPlayer} from '@amazon-devices/react-native-w3cmedia';
+import {makeProbeHandler, probe} from '../dev/mediaControlsProbe';
 
 import {createPlaybackReporter, type PlaybackReporter} from './reporting';
 import {
@@ -26,6 +27,8 @@ export type PlayerOptions = {
    * for the app's lifetime, so a Retry or a track switch keeps it.
    */
   playbackRate?: number;
+  /** R6 probe: the interactive component, for Media Controls. */
+  componentInstance?: unknown;
 };
 
 /** W3C `MediaError` codes. */
@@ -185,6 +188,7 @@ type MediaEvent = (typeof MEDIA_EVENTS)[number];
  */
 export class PlayerController {
   private readonly player = new VideoPlayer();
+  private readonly componentInstance?: unknown;
   private readonly reporter: PlaybackReporter;
   private readonly handlers: Record<MediaEvent, () => void>;
 
@@ -247,6 +251,7 @@ export class PlayerController {
     options: PlayerOptions = {},
   ) {
     this.rate = isRate(options.playbackRate) ? options.playbackRate : 1;
+    this.componentInstance = options.componentInstance;
     this.initialSeek =
       session.mode === 'url' && session.startMs > 0 ? 'pending' : 'done';
     this.subtitleIndex = session.subtitleStreamIndex;
@@ -437,6 +442,19 @@ export class PlayerController {
 
   private async initialize() {
     try {
+      // R6 probe: Media Controls focus before initialize(), as Amazon's doc says.
+      probe('componentInstance', JSON.stringify(this.componentInstance));
+      if (this.componentInstance) {
+        try {
+          await (this.player as any).setMediaControlFocus(
+            this.componentInstance,
+            makeProbeHandler(),
+          );
+          probe('setMediaControlFocus done');
+        } catch (e) {
+          probe('setMediaControlFocus threw', String(e));
+        }
+      }
       await this.player.initialize();
     } catch (reason) {
       warn('initialize', reason);
@@ -456,6 +474,11 @@ export class PlayerController {
     }
     this.initialized = true;
     for (const type of MEDIA_EVENTS) {
+      if (type !== 'timeupdate' && type !== 'progress') {
+        this.player.addEventListener(type, () =>
+          probe('media', type, Math.round(this.positionMs / 1000)),
+        );
+      }
       this.player.addEventListener(type, this.handlers[type]);
     }
     this.applyRate();

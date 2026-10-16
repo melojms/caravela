@@ -1,3 +1,4 @@
+import {useKeplerAppStateManager} from '@amazon-devices/react-native-kepler';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {
@@ -150,6 +151,8 @@ export const PlayerScreen = ({route, navigation}: PlayerProps) => {
   const {session, expireSession} = useSession();
   const queryClient = useQueryClient();
   const api = session?.api;
+  // R6 probe: the component that receives Media Controls commands.
+  const componentInstance = useKeplerAppStateManager().getComponentInstance();
   const serverId = session?.server.id ?? '';
   const userId = session?.user.Id ?? '';
   // Only the overlay uses it; a failed load just leaves the fallbacks.
@@ -320,7 +323,7 @@ export const PlayerScreen = ({route, navigation}: PlayerProps) => {
         },
       },
       // Retry and track switches keep the speed too.
-      {playbackRate: speedSelection},
+      {playbackRate: speedSelection, componentInstance},
     );
     controllerRef.current = controller;
     if (surfaceRef.current) {
