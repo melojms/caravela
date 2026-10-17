@@ -56,6 +56,18 @@ id = "/com.amazon.kepler.keplermediadescriptor_1@IKeplermediadescriptor_1"
 [[needs.module]]
 id = "/com.amazon.kepler.w3cmedia_2@IW3cmedia_3"
 
+# R5 probe: audio outputs and display sink
+[[needs.module]]
+id = "/com.amazon.kepler.audio_lib_2@IAudioLib_0"
+
+[[needs.module]]
+id = "/com.amazon.kepler.kepler_graphics_2@IKeplerGraphics_1"
+
+# R5 probe: the audio library's lint asks for it; the docs say only its
+# setters need it (system apps only), and the probe calls none.
+[[needs.privilege]]
+id = "com.amazon.audio.privilege.settings.control"
+
 [components]
 [[components.interactive]]
 id = "com.melojms.caravela.main"
@@ -111,6 +123,7 @@ id = "com.amazon.inputmethod.service"
 # Captions and subtitles
 [[wants.privilege]]
 id = "com.amazon.devconf.privilege.accessibility"
+
 
 [offers]
 [[offers.service]]

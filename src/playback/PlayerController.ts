@@ -11,6 +11,21 @@ import {
 } from './shaka';
 import type {PlaybackSession, PlaybackSnapshot} from './types';
 
+// R5 probe, loaded lazily: its Vega native modules throw on import under Jest.
+type R5 = typeof import('../dev/audioOutputProbe');
+let r5Module: R5 | null | undefined;
+const r5 = (): R5 | null => {
+  if (r5Module === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      r5Module = require('../dev/audioOutputProbe') as R5;
+    } catch {
+      r5Module = null;
+    }
+  }
+  return r5Module;
+};
+
 /** What the player is doing, as the screen shows it. */
 export type PlayerState = 'loading' | 'playing' | 'paused' | 'ended';
 
@@ -148,6 +163,23 @@ const MEDIA_EVENTS = [
 ] as const;
 type MediaEvent = (typeof MEDIA_EVENTS)[number];
 
+// R5 probe: every element event but timeupdate / progress, plus any that
+// might come with an audio output change.
+// MEDIA_EVENTS log through their own handlers (see the constructor).
+const PROBE_EVENTS = [
+  'abort',
+  'emptied',
+  'loadstart',
+  'suspend',
+  'stalled',
+  'ratechange',
+  'volumechange',
+  'resize',
+  'waitingforkey',
+  'encrypted',
+  'change',
+];
+
 /**
  * One play session on a Vega `VideoPlayer`, after androidtv's
  * `PlaybackController` (state, initial seek, report loop). No React here: the
@@ -214,6 +246,17 @@ export class PlayerController {
   private readonly handlers: Record<MediaEvent, () => void>;
 
   private initialized = false;
+  /** R5 probe: stops the audio output watch. */
+  private stopAudioWatch?: () => void;
+  /** R5 probe: logs every media event but the frequent ones. */
+  private readonly probeEvent = (e: unknown) =>
+    r5()?.probe(
+      'media',
+      (e as {type?: string})?.type ?? '?',
+      `t=${this.read(() => this.player.currentTime)}`,
+      `paused=${this.read(() => this.player.paused)}`,
+      `error=${JSON.stringify(this.read(() => this.player.error))}`,
+    );
   private destroyed = false;
   private destroying?: Promise<void>;
   private surface?: string;
@@ -308,6 +351,16 @@ export class PlayerController {
       audiofocusgranted: this.onAudioFocusGranted,
       audiofocuslost: this.onAudioFocusLost,
     };
+    for (const type of MEDIA_EVENTS) {
+      if (type === 'timeupdate' || type === 'progress') {
+        continue;
+      }
+      const handler = this.handlers[type];
+      this.handlers[type] = () => {
+        this.probeEvent({type});
+        handler();
+      };
+    }
     this.ready = this.initialize();
   }
 
@@ -325,7 +378,9 @@ export class PlayerController {
   }
 
   get paused(): boolean {
-    return this.pausedWhileHeld || (this.read(() => this.player.paused) ?? true);
+    return (
+      this.pausedWhileHeld || (this.read(() => this.player.paused) ?? true)
+    );
   }
 
   get playerState(): PlayerState {
@@ -466,6 +521,8 @@ export class PlayerController {
     }
     const stuck = this.isStuck();
     this.destroyed = true;
+    this.stopAudioWatch?.();
+    this.stopAudioWatch = undefined;
     this.clearWatchdog();
     this.stopFreezeCheck();
     // The reporter reads the position now, before the player goes away.
@@ -508,6 +565,12 @@ export class PlayerController {
     for (const type of MEDIA_EVENTS) {
       this.player.addEventListener(type, this.handlers[type]);
     }
+    for (const type of PROBE_EVENTS) {
+      attempt('probe addEventListener', () =>
+        this.player.addEventListener(type as MediaEvent, this.probeEvent),
+      );
+    }
+    this.stopAudioWatch = r5()?.startAudioWatch();
     this.applyRate();
     this.armWatchdog();
     if (this.session.mode === 'hls') {
@@ -625,6 +688,11 @@ export class PlayerController {
     for (const type of MEDIA_EVENTS) {
       attempt('removeEventListener', () =>
         this.player.removeEventListener(type, this.handlers[type]),
+      );
+    }
+    for (const type of PROBE_EVENTS) {
+      attempt('probe removeEventListener', () =>
+        this.player.removeEventListener(type as MediaEvent, this.probeEvent),
       );
     }
   }
@@ -754,12 +822,7 @@ export class PlayerController {
   /** (Re)starts the watchdog; nothing while paused, held, ended or done. */
   private armWatchdog() {
     this.clearWatchdog();
-    if (
-      !this.live() ||
-      this.suspended ||
-      this.held ||
-      this.state === 'ended'
-    ) {
+    if (!this.live() || this.suspended || this.held || this.state === 'ended') {
       return;
     }
     const [message, timeout] = this.hasPlayed

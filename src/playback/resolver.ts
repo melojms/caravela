@@ -18,6 +18,21 @@ import type {
   SubtitleTrack,
 } from './types';
 
+// R5 probe, loaded lazily: its Vega native modules throw on import under Jest.
+type R5 = typeof import('../dev/audioOutputProbe');
+let r5Module: R5 | null | undefined;
+const r5 = (): R5 | null => {
+  if (r5Module === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      r5Module = require('../dev/audioOutputProbe') as R5;
+    } catch {
+      r5Module = null;
+    }
+  }
+  return r5Module;
+};
+
 export type PlaybackRequest = {
   itemId: string;
   userId: string;
@@ -177,6 +192,9 @@ export async function resolvePlayback(
     request;
   const maxStreamingBitrate =
     request.maxStreamingBitrate ?? DEFAULT_MAX_BITRATE;
+  r5()
+    ?.logAudioCaps('play')
+    .catch((e) => r5()?.probe('logAudioCaps failed', String(e)));
   const {data} = await getMediaInfoApi(api).getPostedPlaybackInfo({
     itemId,
     playbackInfoDto: {
@@ -256,6 +274,7 @@ export async function resolvePlayback(
   }
 
   const audioIndex = audioStreamIndex ?? source.DefaultAudioStreamIndex;
+  logServerChoice(source, playMethod, audioIndex);
   const subtitleIndex =
     subtitleStreamIndex ?? source.DefaultSubtitleStreamIndex;
   return {
@@ -278,4 +297,45 @@ export async function resolvePlayback(
       subtitleTracks: subtitleTracks(api, itemId, source.Id, source),
     },
   };
+}
+
+/** R5 probe: what the server chose (no URL or token in the log). */
+function logServerChoice(
+  source: MediaSourceInfo,
+  playMethod: PlayMethod,
+  audioIndex: number | null | undefined,
+) {
+  const audio = (source.MediaStreams ?? []).find(
+    (s) => s.Type === MediaStreamType.Audio && s.Index === audioIndex,
+  );
+  const query = (source.TranscodingUrl ?? '').split('?')[1] ?? '';
+  const params = Object.fromEntries(
+    query
+      .split('&')
+      .map((kv) => kv.split('='))
+      .filter(([k]) =>
+        /^(AudioCodec|TranscodeReasons|AudioChannels|MaxAudioChannels|TranscodingMaxAudioChannels|AudioStreamIndex|AudioBitrate|VideoCodec|SegmentContainer)$/.test(
+          k,
+        ),
+      )
+      .map(([k, v]) => [k, decodeURIComponent(v ?? '')]),
+  );
+  // Late, so the KMD log burst of logAudioCaps doesn't swallow it.
+  setTimeout(
+    () =>
+      r5()?.probe(
+        'server',
+        `playMethod=${playMethod}`,
+        `container=${source.Container}`,
+        `supports dp/ds/tc=${source.SupportsDirectPlay}/${source.SupportsDirectStream}/${source.SupportsTranscoding}`,
+        `TranscodeReasons=${JSON.stringify(
+          (source as {TranscodeReasons?: unknown}).TranscodeReasons ?? [],
+        )}`,
+        `audio#${audioIndex}=${audio?.Codec}/${audio?.Profile ?? ''}/${
+          audio?.Channels
+        }ch/${audio?.ChannelLayout ?? ''}`,
+        `url params=${JSON.stringify(params)}`,
+      ),
+    2500,
+  );
 }
