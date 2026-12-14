@@ -638,6 +638,54 @@ describe('resolvePlayback tracks', () => {
       },
     });
   });
+
+  it('prefers server DeliveryUrl over the fallback Stream.vtt path', async () => {
+    respond({
+      MediaSources: [
+        {
+          ...SOURCE,
+          Id: 'source-1',
+          SupportsDirectPlay: true,
+          MediaStreams: [
+            {
+              Type: 'Subtitle',
+              Index: 3,
+              DisplayTitle: 'English - SRT',
+              DeliveryMethod: 'External',
+              DeliveryUrl:
+                '/sessions/media/s1/g1/subtitles/3.vtt?ether_full=1&from_ms=0',
+            },
+            {
+              Type: 'Subtitle',
+              Index: 4,
+              DisplayTitle: 'Portuguese - SRT',
+              DeliveryMethod: 'External',
+              DeliveryUrl: 'https://cdn.example/subs/4.vtt?token=abc',
+            },
+          ],
+        },
+      ],
+      PlaySessionId: 'session-1',
+    });
+    const result = await resolvePlayback(api, REQUEST);
+    expect(result).toMatchObject({
+      session: {
+        subtitleTracks: [
+          {
+            index: 3,
+            delivery: 'external',
+            vttUrl:
+              'https://jf.example/base/sessions/media/s1/g1/subtitles/3.vtt?ether_full=1&from_ms=0&ApiKey=tok%20en%2F%2B',
+          },
+          {
+            index: 4,
+            delivery: 'external',
+            vttUrl: 'https://cdn.example/subs/4.vtt?token=abc',
+          },
+        ],
+      },
+    });
+  });
 });
 
 describe('subtitleVttUrl', () => {

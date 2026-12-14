@@ -155,11 +155,18 @@ function subtitleTracks(
   return streamsOfType(source, MediaStreamType.Subtitle).map(
     (stream, position) => {
       const track = toMediaTrack(stream, position);
+      const deliveryUrl = nonEmpty(stream.DeliveryUrl);
+      const vttUrl =
+        deliveryUrl && /\.vtt(\?|$)/i.test(deliveryUrl)
+          ? /^https?:\/\//i.test(deliveryUrl)
+            ? deliveryUrl
+            : transcodingUrl(api, deliveryUrl)
+          : subtitleVttUrl(api, itemId, mediaSourceId, track.index);
       return stream.DeliveryMethod === SubtitleDeliveryMethod.External
         ? {
             ...track,
             delivery: 'external',
-            vttUrl: subtitleVttUrl(api, itemId, mediaSourceId, track.index),
+            vttUrl,
           }
         : {...track, delivery: 'burn-in'};
     },
