@@ -74,7 +74,7 @@ Data-privacy questions in the console: no personal data collected by the develop
 No content of its own; the user's server provides everything. Answer "none" to violence, sex, language, gambling, etc.; it has unrestricted web access only to the user's server (no browser). If the questionnaire asks about user-generated or streamed content, say the app plays media from the user's own server.
 
 ## Images
-Confirmed 2026-10-20 against Amazon's [Appstore Details → Images and videos](https://developer.amazon.com/docs/app-submission/appstore-details.html#images-and-videos). Made in S4 (`docs/tasks/s4-store-images.md`); the files are in `../caravela-wt/store-assets/`, outside the repo. `scripts/store-images.sh <dir>` regenerates the icons and the background.
+Confirmed 2026-10-20 against Amazon's [Appstore Details → Images and videos](https://developer.amazon.com/docs/app-submission/appstore-details.html#images-and-videos). Made in S4 (`docs/tasks/s4-store-images.md`); the files are in `docs/store-assets/`. `scripts/store-images.sh <dir>` regenerates the icons and the background.
 
 | Asset | Size and rules | File |
 |---|---|---|
