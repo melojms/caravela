@@ -39,7 +39,7 @@ Caravela collects nothing: no analytics, no ads, no tracking. It talks only to t
 jellyfin, media server, home media, movies, tv shows, personal library, self-hosted, open source
 
 ## Category and audience
-- Category: Video (or Entertainment, whichever the console offers for media players).
+- Category: Utilities, no subcategory (none of the Utilities subcategories fits a media player). Not "Movies & TV": Amazon rejected v1.1.0 under the Listing and Promotion Policy because Caravela plays the user's own Jellyfin library and provides no content (see "v1.1.0 category rejection" in `docs/PUBLISHING.md`).
 - Price: free. No in-app purchases. No ads.
 - Target audience: not aimed at children (matches the privacy policy).
 
